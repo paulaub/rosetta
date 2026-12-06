@@ -102,7 +102,7 @@ def test_every_block_gets_the_slot_that_reproduces_it() -> None:
 
     assert isinstance(comment, TextDraft)
     assert comment.metrics == ["change", "kpi", "regions"]
-    assert comment.uncovered == {"november": ["99"]}
+    assert comment.uncovered == {"november": ["2", "99"]}
 
 
 def test_with_one_example_short_lines_without_numbers_stay_fixed() -> None:

@@ -108,10 +108,14 @@ def supported(reading: Reading, allowed: list[Decimal]) -> bool:
     """A cited number is supported by a figure it equals once rounded to the cited precision."""
     if reading.decimals == 0 and reading.value <= SMALL_COUNT:
         return True
+    return any(rounds_to(reading, value) for value in allowed)
+
+
+def rounds_to(reading: Reading, value: Decimal) -> bool:
+    """Whether a figure reads as the cited number once rounded to the cited precision."""
     step = Decimal(1).scaleb(-reading.decimals)
     return any(
         abs(value).quantize(step, rounding=rounding) == reading.value
-        for value in allowed
         for rounding in (ROUND_HALF_UP, ROUND_HALF_EVEN)
     )
 

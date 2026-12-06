@@ -211,3 +211,36 @@ def test_the_overview_lists_columns_and_labels() -> None:
 
     assert "Table 'sales', columns ['month', 'region', 'revenue']" in overview
     assert "  region: ['North', 'South']" in overview
+
+
+def test_small_numbers_are_labelled_to_the_unit() -> None:
+    rate = TextDraft(
+        slot="rate",
+        target=None,
+        texts=["The margin stays at 6%.", "The margin stays at 6%."],
+        metrics=[],
+        uncovered={"november": ["6"], "december": ["6"]},
+    )
+    six = {"expression": "revenue / revenue * 6", "figures": {"revenue": total("@latest")}}
+    seven = {"expression": "revenue / revenue * 7", "figures": {"revenue": total("@latest")}}
+
+    kept = label_text(answer(figure("6", "margin", six)), rate, examples(), "en")
+    dropped = label_text(answer(figure("6", "margin", seven)), rate, examples(), "en")
+
+    assert [item.explained for item in kept.figures] == [{"november": "6", "december": "6"}]
+    assert dropped.figures == []
+
+
+def test_small_counts_left_unexplained_are_not_reported() -> None:
+    counted = TextDraft(
+        slot="comment",
+        target=None,
+        texts=["Sales grew in 2 regions, far from 99."],
+        metrics=[],
+        uncovered={"november": ["2", "99"]},
+    )
+    layout = Layout("en", "EUR", [], [PageDraft("", [counted])], [])
+
+    assert uncovered_notes(layout, "november") == [
+        "Text 'comment' cites numbers no figure explains: 99"
+    ]

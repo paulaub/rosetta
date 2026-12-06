@@ -15,7 +15,7 @@ from rosetta.expressions import rename
 from rosetta.figures import Candidate, InlineExpression, fixed_dates
 from rosetta.metrics import scalar
 from rosetta.naming import UniqueIds
-from rosetta.numbers import extract_numbers, is_small_count, supported
+from rosetta.numbers import extract_numbers, is_small_count, rounds_to
 from rosetta.query import QueryError, TableQuery
 from rosetta.spec import Formula, Metric, Slot
 
@@ -206,12 +206,21 @@ def uncovered_notes(layout: Layout, example: str) -> list[str]:
         for draft in page.slots:
             if not isinstance(draft, TextDraft):
                 continue
-            numbers = draft.uncovered.get(example, [])
+            numbers = unexplained(draft, example, layout.language)
             if numbers:
                 notes.append(
                     f"Text '{draft.slot}' cites numbers no figure explains: " + ", ".join(numbers)
                 )
     return notes
+
+
+def unexplained(draft: TextDraft, example: str, language: str) -> list[str]:
+    """Numbers of a text that no figure explains, small counts left aside as they need none."""
+    return [
+        number
+        for number in draft.uncovered.get(example, [])
+        if not all(is_small_count(cited) for cited in extract_numbers(number, language))
+    ]
 
 
 def table_overview(tables: TableCatalog) -> str:
@@ -259,11 +268,8 @@ def _matching(value: Decimal, cited: Sequence[str], language: str) -> tuple[str,
     """The first cited number the value reads as, with its decimals."""
     for text in cited:
         for number in extract_numbers(text, language):
-            # Small counts pass any check, so they say nothing about a formula.
-            if is_small_count(number):
-                continue
             for reading in number.readings:
-                if supported(reading, [value]):
+                if rounds_to(reading, value):
                     return text, reading.decimals
     return None
 
