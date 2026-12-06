@@ -232,7 +232,9 @@ class _Builder:
                         for slot, metric in shown.items()
                     }
                     for number in extract_numbers(text, language):
+                        # Any figure supports a small count, so none can be said to be cited.
                         if is_small_count(number):
+                            uncovered.setdefault(example.name, []).append(number.text)
                             continue
                         owners = [
                             metric

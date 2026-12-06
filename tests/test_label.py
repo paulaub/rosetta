@@ -151,6 +151,22 @@ def test_an_invalid_answer_becomes_a_problem() -> None:
 
     assert labelled.figures == []
     assert labelled.problems[0].startswith("Text 'comment': no valid answer")
+    assert len(model.calls) == 2
+
+
+def test_an_invalid_answer_is_asked_again_once() -> None:
+    model = ToolCallingChatModel(
+        respond=turns(
+            AIMessage("I cannot tell."),
+            call("TextFigures", figures=[figure("8.4", "revenue", LATEST)]),
+        )
+    )
+
+    labelled = label_text(model, draft(), examples(), "en")
+
+    assert [item.name for item in labelled.figures] == ["revenue"]
+    assert labelled.problems == []
+    assert model.calls[1][-1].text.startswith("Your answer was not valid:")
 
 
 def test_labels_become_metrics_cited_by_the_text() -> None:
@@ -168,9 +184,26 @@ def test_labels_become_metrics_cited_by_the_text() -> None:
     assert (revenue.description, revenue.decimals) == ("revenue in thousands", 1)
     assert text.metrics == ["revenue"]
     assert text.uncovered == {"november": ["17.1"], "december": ["8.4"]}
-    assert uncovered_notes(updated) == [
-        "Text 'comment' cites numbers no figure explains: 17.1 (november), 8.4 (december)"
+    assert uncovered_notes(updated, "november") == [
+        "Text 'comment' cites numbers no figure explains: 17.1"
     ]
+
+
+def test_numbers_in_a_name_or_a_date_are_not_reported() -> None:
+    reply = call(
+        "TextFigures", figures=[figure("8.4", "revenue", LATEST)], ignored=["17.1", "2026"]
+    )
+    model = ToolCallingChatModel(respond=turns(reply))
+    layout = Layout("en", "EUR", [], [PageDraft("", [draft()])], [])
+
+    labelled = label_text(model, draft(), examples(), "en")
+    updated = add_labels(layout, [labelled])
+
+    assert labelled.ignored == {"november": ["17.1"]}
+    [text] = updated.pages[0].slots
+    assert isinstance(text, TextDraft)
+    assert text.uncovered == {"december": ["8.4"]}
+    assert uncovered_notes(updated, "november") == []
 
 
 def test_the_overview_lists_columns_and_labels() -> None:
@@ -178,3 +211,36 @@ def test_the_overview_lists_columns_and_labels() -> None:
 
     assert "Table 'sales', columns ['month', 'region', 'revenue']" in overview
     assert "  region: ['North', 'South']" in overview
+
+
+def test_small_numbers_are_labelled_to_the_unit() -> None:
+    rate = TextDraft(
+        slot="rate",
+        target=None,
+        texts=["The margin stays at 6%.", "The margin stays at 6%."],
+        metrics=[],
+        uncovered={"november": ["6"], "december": ["6"]},
+    )
+    six = {"expression": "revenue / revenue * 6", "figures": {"revenue": total("@latest")}}
+    seven = {"expression": "revenue / revenue * 7", "figures": {"revenue": total("@latest")}}
+
+    kept = label_text(answer(figure("6", "margin", six)), rate, examples(), "en")
+    dropped = label_text(answer(figure("6", "margin", seven)), rate, examples(), "en")
+
+    assert [item.explained for item in kept.figures] == [{"november": "6", "december": "6"}]
+    assert dropped.figures == []
+
+
+def test_small_counts_left_unexplained_are_not_reported() -> None:
+    counted = TextDraft(
+        slot="comment",
+        target=None,
+        texts=["Sales grew in 2 regions, far from 99."],
+        metrics=[],
+        uncovered={"november": ["2", "99"]},
+    )
+    layout = Layout("en", "EUR", [], [PageDraft("", [counted])], [])
+
+    assert uncovered_notes(layout, "november") == [
+        "Text 'comment' cites numbers no figure explains: 99"
+    ]

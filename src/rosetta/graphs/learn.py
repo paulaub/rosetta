@@ -17,7 +17,7 @@ from rosetta.describe import describe_text
 from rosetta.examples import Example, LearnError, draft_contracts, role_name
 from rosetta.figures import Locale, locales_for
 from rosetta.graphs.figure_search import search_figure
-from rosetta.label import LabelledText, add_labels, label_text, uncovered_notes
+from rosetta.label import LabelledText, add_labels, label_text, uncovered_notes, unexplained
 from rosetta.numbers import extract_numbers
 from rosetta.outlines import read_outline
 from rosetta.output import OutputDocument, TextBlock
@@ -170,7 +170,7 @@ def build_learn_graph(model: BaseChatModel) -> CompiledStateGraph[Any, Any, Any,
 
     def cite(state: LearnState) -> dict[str, Any]:
         layout = add_labels(state["layout"], state.get("labels", []))
-        return {"layout": layout, "notes": uncovered_notes(layout)}
+        return {"layout": layout, "notes": uncovered_notes(layout, state["examples"][0].name)}
 
     def dispatch_descriptions(state: LearnState) -> list[Send] | str:
         tasks = [
@@ -185,8 +185,15 @@ def build_learn_graph(model: BaseChatModel) -> CompiledStateGraph[Any, Any, Any,
         return tasks or "assemble"
 
     def describe(state: DescribeTask) -> dict[str, Any]:
-        described = describe_text(model, state["draft"], state["examples"], state["layout"])
-        return {"texts": {described.slot.id: described.slot}, "notes": described.problems}
+        draft, layout = state["draft"], state["layout"]
+        described = describe_text(model, draft, state["examples"], layout)
+        slot = described.slot
+        # Without figures or documents, the writer would leave gaps where the numbers were.
+        missing = unexplained(draft, state["examples"][0].name, layout.language)
+        if missing and not slot.metrics and not slot.inputs:
+            note = f"Text '{slot.id}' cites numbers that no input gives; it is left out"
+            return {"notes": [note]}
+        return {"texts": {slot.id: slot}, "notes": described.problems}
 
     def assemble(state: LearnState) -> dict[str, Any]:
         spec = assemble_spec(
@@ -263,7 +270,9 @@ def assemble_spec(
     pages = []
     for page in layout.pages:
         slots: list[Slot] = [
-            texts[draft.slot] if isinstance(draft, TextDraft) else draft for draft in page.slots
+            texts[draft.slot] if isinstance(draft, TextDraft) else draft
+            for draft in page.slots
+            if not isinstance(draft, TextDraft) or draft.slot in texts
         ]
         if slots:
             pages.append(PageSpec(title=page.title, slots=slots))
