@@ -87,14 +87,20 @@ def label_text(
     )
     messages: list[BaseMessage] = [SystemMessage(LABEL_PROMPT), HumanMessage(request)]
     kept: dict[str, Labelled] = {}
-    for _ in range(MAX_ATTEMPTS):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             answer = TextFigures.model_validate(
                 model.with_structured_output(TextFigures).invoke(messages)
             )
         except ValueError as error:
-            problem = f"Text '{draft.slot}': no valid answer: {error}"
-            return LabelledText(draft.slot, list(kept.values()), [problem])
+            if attempt == MAX_ATTEMPTS:
+                problem = f"Text '{draft.slot}': no valid answer: {error}"
+                return LabelledText(draft.slot, list(kept.values()), [problem])
+            messages = [
+                *messages[:2],
+                HumanMessage(f"Your answer was not valid: {error}\nAnswer again."),
+            ]
+            continue
         rejected = []
         for figure in answer.figures:
             written = [number.text for number in extract_numbers(figure.number, language)]

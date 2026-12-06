@@ -151,6 +151,22 @@ def test_an_invalid_answer_becomes_a_problem() -> None:
 
     assert labelled.figures == []
     assert labelled.problems[0].startswith("Text 'comment': no valid answer")
+    assert len(model.calls) == 2
+
+
+def test_an_invalid_answer_is_asked_again_once() -> None:
+    model = ToolCallingChatModel(
+        respond=turns(
+            AIMessage("I cannot tell."),
+            call("TextFigures", figures=[figure("8.4", "revenue", LATEST)]),
+        )
+    )
+
+    labelled = label_text(model, draft(), examples(), "en")
+
+    assert [item.name for item in labelled.figures] == ["revenue"]
+    assert labelled.problems == []
+    assert model.calls[1][-1].text.startswith("Your answer was not valid:")
 
 
 def test_labels_become_metrics_cited_by_the_text() -> None:
