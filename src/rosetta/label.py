@@ -34,7 +34,7 @@ expression over named figures, each figure being a query on one table.
   the filters already leave a single row.
 - Pick periods with the relative selectors '@latest', '@previous' or '@latest-N', never a
   fixed date, so that the same computation works on the next files.
-- Leave out numbers that are part of a name or a date.
+- List in 'ignored' the numbers that are part of a name or a date, with no figure for them.
 - Give no formula when the tables cannot produce the number."""
 
 
@@ -49,6 +49,10 @@ class TextFigure(BaseModel):
 
 class TextFigures(BaseModel):
     figures: list[TextFigure] = Field(default_factory=list)
+    ignored: list[str] = Field(
+        default_factory=list,
+        description="Numbers of the passage that are part of a name or a date, as written.",
+    )
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,7 @@ class Labelled:
 class LabelledText:
     slot: str
     figures: list[Labelled] = field(default_factory=list)
+    ignored: dict[str, list[str]] = field(default_factory=dict)
     problems: list[str] = field(default_factory=list)
 
 
@@ -87,6 +92,7 @@ def label_text(
     )
     messages: list[BaseMessage] = [SystemMessage(LABEL_PROMPT), HumanMessage(request)]
     kept: dict[str, Labelled] = {}
+    ignored: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             answer = TextFigures.model_validate(
@@ -95,12 +101,18 @@ def label_text(
         except ValueError as error:
             if attempt == MAX_ATTEMPTS:
                 problem = f"Text '{draft.slot}': no valid answer: {error}"
-                return LabelledText(draft.slot, list(kept.values()), [problem])
+                return LabelledText(draft.slot, list(kept.values()), problems=[problem])
             messages = [
                 *messages[:2],
                 HumanMessage(f"Your answer was not valid: {error}\nAnswer again."),
             ]
             continue
+        ignored += [
+            number.text
+            for written in answer.ignored
+            for number in extract_numbers(written, language)
+            if number.text in asked
+        ]
         rejected = []
         for figure in answer.figures:
             written = [number.text for number in extract_numbers(figure.number, language)]
@@ -123,7 +135,7 @@ def label_text(
                 + "\nGive corrected figures for these numbers only."
             ),
         ]
-    return LabelledText(draft.slot, list(kept.values()))
+    return LabelledText(draft.slot, list(kept.values()), {first.name: ignored})
 
 
 def _check(
@@ -173,29 +185,29 @@ def add_labels(layout: Layout, labelled: Sequence[LabelledText]) -> Layout:
     ids = UniqueIds()
     for metric in metrics:
         ids.new(metric.name)
-    by_slot = {text.slot: text.figures for text in labelled}
+    by_slot = {text.slot: text for text in labelled}
     pages = []
     for page in layout.pages:
         slots: list[Slot | TextDraft] = []
         for draft in page.slots:
-            if isinstance(draft, TextDraft) and by_slot.get(draft.slot):
-                names = [_add(figure, metrics, ids) for figure in by_slot[draft.slot]]
-                draft = _explained(draft, by_slot[draft.slot], names)
+            if isinstance(draft, TextDraft) and draft.slot in by_slot:
+                text = by_slot[draft.slot]
+                names = [_add(figure, metrics, ids) for figure in text.figures]
+                draft = _explained(draft, text, names)
             slots.append(draft)
         pages.append(PageDraft(page.title, slots))
     return replace(layout, metrics=metrics, pages=pages)
 
 
-def uncovered_notes(layout: Layout) -> list[str]:
+def uncovered_notes(layout: Layout, example: str) -> list[str]:
+    """The numbers of each text, in the example the spec is learned from, that nothing explains."""
     notes = []
     for page in layout.pages:
         for draft in page.slots:
-            if isinstance(draft, TextDraft) and any(draft.uncovered.values()):
-                numbers = [
-                    f"{number} ({name})"
-                    for name, numbers in draft.uncovered.items()
-                    for number in numbers
-                ]
+            if not isinstance(draft, TextDraft):
+                continue
+            numbers = draft.uncovered.get(example, [])
+            if numbers:
                 notes.append(
                     f"Text '{draft.slot}' cites numbers no figure explains: " + ", ".join(numbers)
                 )
@@ -300,12 +312,13 @@ def _same_query(query: TableQuery, metrics: Sequence[Metric]) -> str | None:
     return next((metric.name for metric in metrics if metric.query == query), None)
 
 
-def _explained(draft: TextDraft, figures: Sequence[Labelled], names: Sequence[str]) -> TextDraft:
+def _explained(draft: TextDraft, text: LabelledText, names: Sequence[str]) -> TextDraft:
     uncovered = {
         example: [
             number
             for number in numbers
-            if all(figure.explained.get(example) != number for figure in figures)
+            if all(figure.explained.get(example) != number for figure in text.figures)
+            and number not in text.ignored.get(example, [])
         ]
         for example, numbers in draft.uncovered.items()
     }

@@ -184,9 +184,26 @@ def test_labels_become_metrics_cited_by_the_text() -> None:
     assert (revenue.description, revenue.decimals) == ("revenue in thousands", 1)
     assert text.metrics == ["revenue"]
     assert text.uncovered == {"november": ["17.1"], "december": ["8.4"]}
-    assert uncovered_notes(updated) == [
-        "Text 'comment' cites numbers no figure explains: 17.1 (november), 8.4 (december)"
+    assert uncovered_notes(updated, "november") == [
+        "Text 'comment' cites numbers no figure explains: 17.1"
     ]
+
+
+def test_numbers_in_a_name_or_a_date_are_not_reported() -> None:
+    reply = call(
+        "TextFigures", figures=[figure("8.4", "revenue", LATEST)], ignored=["17.1", "2026"]
+    )
+    model = ToolCallingChatModel(respond=turns(reply))
+    layout = Layout("en", "EUR", [], [PageDraft("", [draft()])], [])
+
+    labelled = label_text(model, draft(), examples(), "en")
+    updated = add_labels(layout, [labelled])
+
+    assert labelled.ignored == {"november": ["17.1"]}
+    [text] = updated.pages[0].slots
+    assert isinstance(text, TextDraft)
+    assert text.uncovered == {"december": ["8.4"]}
+    assert uncovered_notes(updated, "november") == []
 
 
 def test_the_overview_lists_columns_and_labels() -> None:

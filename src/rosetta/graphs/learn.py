@@ -170,7 +170,7 @@ def build_learn_graph(model: BaseChatModel) -> CompiledStateGraph[Any, Any, Any,
 
     def cite(state: LearnState) -> dict[str, Any]:
         layout = add_labels(state["layout"], state.get("labels", []))
-        return {"layout": layout, "notes": uncovered_notes(layout)}
+        return {"layout": layout, "notes": uncovered_notes(layout, state["examples"][0].name)}
 
     def dispatch_descriptions(state: LearnState) -> list[Send] | str:
         tasks = [
