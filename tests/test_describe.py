@@ -6,7 +6,14 @@ from langchain_core.messages import AIMessage, HumanMessage
 from sales_examples import example
 
 from rosetta.classify import Layout, TextDraft, classify
-from rosetta.describe import describe_messages, describe_text, instruction_problems, max_chars
+from rosetta.describe import (
+    DESCRIBE_PROMPT,
+    MAX_INSTRUCTION_WORDS,
+    describe_messages,
+    describe_text,
+    instruction_problems,
+    max_chars,
+)
 from rosetta.documents import Document
 from rosetta.examples import Example
 from rosetta.figures import locales_for
@@ -100,6 +107,10 @@ def test_the_messages_show_texts_figures_and_documents() -> None:
         "Documents of example 'november':\n"
         "- board_memo: A new laptop contract was signed."
     )
+
+
+def test_the_prompt_states_the_word_limit() -> None:
+    assert f"at most\n{MAX_INSTRUCTION_WORDS} words" in DESCRIBE_PROMPT
 
 
 def test_length_limits_leave_room_above_the_longest_text() -> None:

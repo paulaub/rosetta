@@ -18,14 +18,14 @@ LENGTH_MARGIN = 1.2
 MAX_INSTRUCTION_WORDS = 60
 MAX_ATTEMPTS = 2
 
-DESCRIBE_PROMPT = """You describe how a text of a document is written, so that it can be written
+DESCRIBE_PROMPT = f"""You describe how a text of a document is written, so that it can be written
 again from new figures. You get the text as it appears in each example, the figures it cites and
 the documents available as context.
 
 Write instructions a writer can follow on new data: what the text covers, in which order, its
-tone and its length in sentences. Answer in plain prose, one to three sentences, without
-headings, lists or Markdown. Never copy a figure, a date or a name that belongs to one example.
-List the documents the text draws on, if any."""
+tone and its length in sentences. Answer in plain prose, one to three sentences and at most
+{MAX_INSTRUCTION_WORDS} words, without headings, lists or Markdown. Never copy a figure, a date or
+a name that belongs to one example. List the documents the text draws on, if any."""
 
 _MARKDOWN = re.compile(r"\*\*|__|^\s*(?:#|[-*+] |\d+\. )", re.MULTILINE)
 
