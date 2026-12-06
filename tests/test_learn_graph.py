@@ -100,6 +100,27 @@ def test_numbers_only_cited_in_a_text_become_figures(tmp_path: Path) -> None:
     assert load_spec(tmp_path / "spec.yaml") == result.spec
 
 
+def test_a_text_whose_numbers_no_input_gives_is_left_out(tmp_path: Path) -> None:
+    pairs = [make_pair(tmp_path, "november"), make_pair(tmp_path, "december")]
+    for pair, people in zip(pairs, ("250", "260"), strict=True):
+        text = pair.reference.read_text(encoding="utf-8")
+        pair.reference.write_text(
+            text.replace("| region |", f"The team counts {people} people.\n\n| region |"),
+            encoding="utf-8",
+        )
+
+    def unknown(messages: list[BaseMessage]) -> AIMessage:
+        if messages[0].text == LABEL_PROMPT:
+            return call("TextFigures", 1, figures=[])
+        return respond(messages)
+
+    result = learn_spec(ToolCallingChatModel(respond=unknown), pairs)
+
+    texts = [slot for slot in result.spec.output.slots if isinstance(slot, TextSlot)]
+    assert [slot.metrics for slot in texts] == [["latest_month_revenue"]]
+    assert "Text 'text_2' cites numbers that no input gives; it is left out" in result.notes
+
+
 def test_texts_whose_numbers_are_all_shown_need_no_labelling(tmp_path: Path) -> None:
     pairs = [make_pair(tmp_path, "november"), make_pair(tmp_path, "december")]
     model = ToolCallingChatModel(respond=respond)
