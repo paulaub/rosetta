@@ -83,7 +83,10 @@ what changes from one report to the next and what stays the same.
    agent with read-only table tools searches for the rest. A query is kept only if it gives
    the right number in every example.
 3. A text that is the same in every report stays fixed. A text that changes becomes a slot for
-   the model, and the numbers it cites are traced to queries the same way.
+   the model. In Markdown reports, paragraphs are paired across examples by their wording, so
+   an added paragraph does not shift the others. A number the text cites but no block shows
+   is traced to a query proposed by the model and checked by code on every example; a text
+   whose numbers nothing in the inputs gives is left out and reported.
 4. The model writes instructions for each text slot, so the text can be written again on new
    data.
 5. The spec is replayed on the examples without a model, and `learn` reports how many blocks
